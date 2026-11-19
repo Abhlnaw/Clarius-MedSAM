@@ -24,6 +24,21 @@ def tissue_case():
 
 
 class AutomaticTests(unittest.TestCase):
+    def test_explicit_calibrated_feature_gate_is_opt_in(self):
+        gray,parent,proposal,_=tissue_case()
+        proposal['feature_names']=['physical_glcm_Horizontal_Contrast','physical_glcm_Horizontal_Entropy']
+        proposal['distance_gate_feature_names']=list(proposal['feature_names'])
+        proposal['distance_gate_family']='physical_glcm_contrast_entropy'
+        selected,info=automatic_tissue_region(gray,parent,proposal)
+        self.assertTrue(info['distance_gate_applied'])
+        self.assertFalse(info['correlation_gate_applied'])
+        self.assertEqual(info['distance_gate_family'],'physical_glcm_contrast_entropy')
+        self.assertEqual(info['compatibility_rule'],'seed_physical_glcm_contrast_entropy_quantile')
+        self.assertFalse(selected[~parent].any())
+        proposal['distance_gate_feature_names']=['absent']
+        with self.assertRaisesRegex(ValueError,'Explicit distance-gate'):
+            automatic_tissue_region(gray,parent,proposal)
+
     def test_can_merge_compatible_tissue_across_different_texture_labels(self):
         gray, parent, proposal, _ = tissue_case()
         proposal["features"][35:55, 50:80] = 10  # intentionally incompatible source descriptor

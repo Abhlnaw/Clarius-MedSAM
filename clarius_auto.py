@@ -132,6 +132,14 @@ def automatic_tissue_region(gray, parent, proposal,
     glszm_names = [name for name in names if "_glszm_" in name]
     gate_names = correlation_names if all(name in names for name in correlation_names) else glszm_names
     gate_family = "glcm_correlation" if gate_names == correlation_names else "glszm"
+    # Opt-in adapter for the calibrated two-feature experiment. Existing
+    # correlation/GLSZM proposals retain their original behavior.
+    if "distance_gate_feature_names" in proposal:
+        gate_names=list(proposal["distance_gate_feature_names"])
+        if not gate_names or len(set(gate_names))!=len(gate_names) or any(name not in names for name in gate_names):
+            raise ValueError("Explicit distance-gate features must be unique existing channels")
+        gate_family=proposal.get("distance_gate_family","explicit_features")
+        correlation_applied=False
     gate_applied = quantile is not None and bool(gate_names)
     gate_threshold = None
     if gate_applied:
@@ -187,7 +195,8 @@ def automatic_tissue_region(gray, parent, proposal,
         "distance_gate_applied": gate_applied, "distance_gate_family": gate_family if gate_applied else None,
         "distance_gate_quantile": quantile, "distance_gate_threshold": gate_threshold,
         "distance_gate_feature_names": gate_names if gate_applied else [],
-        "compatibility_rule": ("seed_correlation_quantile" if correlation_applied else "seed_glszm_quantile")
+        "compatibility_rule": (("seed_"+gate_family+"_quantile") if "distance_gate_feature_names" in proposal
+            else ("seed_correlation_quantile" if correlation_applied else "seed_glszm_quantile"))
             if gate_applied else "feature_or_source_or_speckle",
         "candidate_scores": candidate_stats,
         "selected_pixels": int(selected.sum())}
