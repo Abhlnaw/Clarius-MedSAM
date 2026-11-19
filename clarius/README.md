@@ -104,6 +104,10 @@ Mask and feature arrays retain their native sample grid. Resizing the PNG is for
 
 ## Validation
 
+For the current measurement-first workflow (four GLCM properties, isotropic
+sampling, directional weighted means and SDs in frozen verified/predicted
+masks), see [GLCM region statistics](GLCM_REGION_STATISTICS.md).
+
 For the selected **`env_gamma08`** rendering and full-frame contrast exports,
 see [Clarius contrast exploration](CONTRAST.md).
 
