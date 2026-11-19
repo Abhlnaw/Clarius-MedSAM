@@ -17,6 +17,8 @@ arguments
     options.DynamicRangeDb (1,1) double {mustBeFinite,mustBePositive} = 60
     options.MinValidFraction (1,1) double {mustBeFinite,mustBePositive,mustBeLessThanOrEqual(options.MinValidFraction,1)} = .50
     options.RoiMask logical = true(size(samples))
+    options.Properties (1,:) string {mustBeMember(options.Properties,["Contrast","Entropy","Homogeneity","Energy","Correlation"])} = ["Contrast","Entropy"]
+    options.Offsets (:,2) double {mustBeInteger} = [0 1;-1 0;-1 1;-1 -1]
 end
 assert(isequal(size(options.RoiMask),size(samples)),'ROI must be on the native source grid');
 if options.InputDomain=="RF", envelope=abs(hilbert(samples));
@@ -29,11 +31,17 @@ assert(any(valid(:)),'No positive finite envelope samples');
 vMin=min(envIso(valid)); vMax=max(envIso(valid));
 bmodeDb=nan(size(envIso)); referenceAmplitude=vMax;
 bmodeDb(valid)=max(-options.DynamicRangeDb,min(0,20*log10(envIso(valid)/referenceAmplitude)));
-offsets=[0 1;-1 0;-1 1;-1 -1];
+offsets=options.Offsets;
+assert(~isempty(offsets)&&all(any(offsets~=0,2)),'Offsets must be nonzero');
 directions={'Horizontal','Axial','DiagonalUpRight','DiagonalUpLeft'};
+if ~isequal(offsets,[0 1;-1 0;-1 1;-1 -1])
+    directions=cellstr(compose('Offset_%d_%d',offsets(:,1),offsets(:,2)))';
+end
+nDirections=size(offsets,1);nFeatures=numel(options.Properties);
 wavelengthMm=options.SoundSpeedMps/options.TransmitFrequencyHz*1e3;
 pulseLengthMm=options.CyclesPerPulse*wavelengthMm;
-result=struct('implementation','physical_glcm_v1','feature_names',{{'Contrast','Entropy'}}, ...
+result=struct('implementation','physical_glcm_v2','feature_names',{cellstr(options.Properties)}, ...
+    'property_convention','Homogeneity: 1/(1+delta^2); Energy: sqrt(sum(P^2)); constant correlation: NaN', ...
     'direction_names',{directions},'direction_aggregation','NONE','offsets_row_col',offsets, ...
     'offset_distances_mm',sqrt(sum(offsets.^2,2))*options.IsoSpacingMm, ...
     'resampling',resampling,'zIso_mm',zIso,'xIso_mm',xIso,'envelope_isotropic',envIso, ...
@@ -60,8 +68,8 @@ for levels=options.Levels
         assert(~isempty(rows) && ~isempty(cols),'Requested physical window exceeds image size');
         for domain=1:2
             q=quantized{domain}; q(~roiIso)=NaN;
-            maps=nan(numel(rows),numel(cols),4,2);
-            pairs=zeros(numel(rows),numel(cols),4);
+            maps=nan(numel(rows),numel(cols),nDirections,nFeatures);
+            pairs=zeros(numel(rows),numel(cols),nDirections);
             occupancy=nan(size(pairs));
             for ir=1:numel(rows)
                 rr=rows(ir)-half:rows(ir)+half;
@@ -69,9 +77,9 @@ for levels=options.Levels
                     if ~roiIso(rows(ir),cols(ic)) || ~isfinite(q(rows(ir),cols(ic))),continue;end
                     cc=cols(ic)-half:cols(ic)+half; patch=q(rr,cc);
                     if nnz(isfinite(patch))<ceil(options.MinValidFraction*win^2),continue;end
-                    for d=1:4
-                        [f,audit]=clarius_glcm_direction(patch,levels,offsets(d,:));
-                        maps(ir,ic,d,:)=reshape(f,[1 1 1 2]);
+                    for d=1:nDirections
+                        [f,audit]=clarius_glcm_direction(patch,levels,offsets(d,:),options.Properties);
+                        maps(ir,ic,d,:)=reshape(f,[1 1 1 nFeatures]);
                         pairs(ir,ic,d)=audit.valid_pairs;
                         occupancy(ir,ic,d)=audit.occupied_fraction;
                     end
